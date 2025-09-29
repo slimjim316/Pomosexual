@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomosexual — alpha</title>
+  <meta name="description" content="A super‑simple 15/5 focus timer (alpha)." />
+  <style>
+    :root{
+      --bg:#0f0f12;/* near-black */
+      --panel:#17171c;/* dark card */
+      --text:#f2f2f7;/* off‑white */
+      --muted:#a1a1aa;/* grey */
+      --accent:#ff2e63;/* hot pink */
+      --accent-2:#19e68c;/* mint */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 80% -10%, rgba(255,46,99,0.12), transparent 60%),
+                  radial-gradient(1000px 700px at -10% 110%, rgba(25,230,140,0.12), transparent 60%),
+                  var(--bg);
+      color:var(--text);
+      display:grid; place-items:center;
+    }
+    .app{
+      width:min(680px, 92vw);
+      background:var(--panel);
+      border:1px solid rgba(255,255,255,0.06);
+      border-radius:24px; padding:28px; box-shadow:0 20px 60px rgba(0,0,0,0.45);
+    }
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px}
+    .brand{display:flex; align-items:center; gap:12px}
+    .brand .logo{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; color:#111; font-weight:800; background:linear-gradient(135deg, var(--accent), var(--accent-2));}
+    .brand h1{font-size:20px; margin:0}
+    .state-pill{font-size:12px; letter-spacing:.3px; padding:6px 10px; border-radius:999px; color:#111; background:var(--accent-2); font-weight:700}
+    .state-pill.break{background:var(--accent)}
+
+    .timer{display:grid; place-items:center; gap:10px; padding:16px 0 6px}
+    .time{font-variant-numeric:tabular-nums; font-size:96px; line-height:1; letter-spacing:1px}
+    .sub{color:var(--muted); font-size:14px}
+
+    .controls{display:flex; justify-content:center; gap:12px; margin-top:18px}
+    button{
+      appearance:none; border:none; cursor:pointer; border-radius:14px; padding:14px 18px;
+      font-weight:700; font-size:16px; letter-spacing:.2px; color:#111; transition:.18s transform ease, .18s opacity ease;
+    }
+    .primary{background:var(--accent-2)}
+    .secondary{background:rgba(255,255,255,0.9)}
+    .ghost{background:transparent; color:var(--text); border:1px solid rgba(255,255,255,0.15)}
+    button:active{transform:translateY(1px)}
+
+    footer{margin-top:26px; text-align:center; color:var(--muted); font-size:12px}
+    a{color:inherit}
+  </style>
+</head>
+<body>
+  <main class="app" role="application" aria-label="Pomosexual focus timer">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true">⏱️</div>
+        <h1>Pomosexual — alpha</h1>
+      </div>
+      <div id="state" class="state-pill">FOCUS • 15:00</div>
+    </header>
+
+    <section class="timer" aria-live="polite">
+      <div id="time" class="time" aria-label="remaining time">15:00</div>
+      <div id="phaseHint" class="sub">Focus session</div>
+    </section>
+
+    <div class="controls">
+      <button id="startPause" class="primary" aria-pressed="false">Start</button>
+      <button id="reset" class="ghost">Reset</button>
+      <button id="skip" class="secondary" title="Skip to next phase">Skip ↦</button>
+    </div>
+
+    <footer>
+      15 / 5 fixed cycle • Alpha proof of concept
+    </footer>
+  </main>
+
+  <script>
+    // Pomosexual — alpha: Fixed 15 min focus / 5 min break
+    (function(){
+      const FOCUS_SECONDS = 15 * 60;
+      const BREAK_SECONDS = 5 * 60;
+
+      const timeEl = document.getElementById('time');
+      const stateEl = document.getElementById('state');
+      const hintEl  = document.getElementById('phaseHint');
+      const startBtn= document.getElementById('startPause');
+      const resetBtn= document.getElementById('reset');
+      const skipBtn = document.getElementById('skip');
+
+      let isRunning = false;
+      let isFocus = true; // true = Focus, false = Break
+      let remaining = FOCUS_SECONDS;
+      let timerId = null;
+
+      function fmt(sec){
+        const m = Math.floor(sec/60).toString().padStart(2,'0');
+        const s = Math.floor(sec%60).toString().padStart(2,'0');
+        return `${m}:${s}`;
+      }
+
+      function updateUI(){
+        timeEl.textContent = fmt(remaining);
+        const label = isFocus ? 'FOCUS' : 'BREAK';
+        stateEl.textContent = `${label} • ${fmt(remaining)}`;
+        stateEl.classList.toggle('break', !isFocus);
+        hintEl.textContent = isFocus ? 'Focus session' : 'Break time';
+        document.title = `${fmt(remaining)} — ${label} · Pomosexual`;
+      }
+
+      function tick(){
+        if(!isRunning) return;
+        const next = remaining - 1;
+        remaining = Math.max(0, next);
+        updateUI();
+        if(remaining <= 0){
+          // Auto-switch phases
+          isFocus = !isFocus;
+          remaining = isFocus ? FOCUS_SECONDS : BREAK_SECONDS;
+          // Quick visual nudge
+          flash();
+        }
+      }
+
+      function start(){
+        if(isRunning) return;
+        isRunning = true;
+        startBtn.textContent = 'Pause';
+        startBtn.setAttribute('aria-pressed','true');
+        timerId = setInterval(tick, 1000);
+      }
+
+      function pause(){
+        if(!isRunning) return;
+        isRunning = false;
+        startBtn.textContent = 'Resume';
+        startBtn.setAttribute('aria-pressed','false');
+        clearInterval(timerId);
+      }
+
+      function reset(){
+        pause();
+        isFocus = true;
+        remaining = FOCUS_SECONDS;
+        startBtn.textContent = 'Start';
+        updateUI();
+      }
+
+      function skip(){
+        isFocus = !isFocus;
+        remaining = isFocus ? FOCUS_SECONDS : BREAK_SECONDS;
+        updateUI();
+      }
+
+      function flash(){
+        // Brief highlight on state pill when phase changes
+        stateEl.animate([
+          { transform: 'scale(1)', filter:'saturate(1)' },
+          { transform: 'scale(1.05)', filter:'saturate(1.6)' },
+          { transform: 'scale(1)', filter:'saturate(1)' }
+        ], { duration: 500, easing:'ease-out' });
+      }
+
+      startBtn.addEventListener('click', () => isRunning ? pause() : start());
+      resetBtn.addEventListener('click', reset);
+      skipBtn.addEventListener('click', skip);
+
+      // Keyboard shortcuts: Space = start/pause, R = reset, S = skip
+      window.addEventListener('keydown', (e)=>{
+        if(e.code === 'Space'){ e.preventDefault(); isRunning ? pause() : start(); }
+        if(e.key.toLowerCase() === 'r'){ reset(); }
+        if(e.key.toLowerCase() === 's'){ skip(); }
+      });
+
+      // Initial paint
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
